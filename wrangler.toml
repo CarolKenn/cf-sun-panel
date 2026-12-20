@@ -1,0 +1,10 @@
+name = "cf-sun-panel"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+[[kv_namespaces]]
+binding = "NAV_KV"
+
+[vars]
+ADMIN_USER = "admin"
+ADMIN_PASS = "123456"
