@@ -3,7 +3,8 @@ main = "src/index.js"
 compatibility_date = "2024-01-01"
 
 [[kv_namespaces]]
-binding = "NAV_KV"
+binding = "cf-nav-nav"
+id = "ffeb48598a234e6ab6d88c42d605472b"
 
 [vars]
 ADMIN_USER = "admin"
