@@ -5,6 +5,8 @@
 const SESSION_COOKIE_NAME = 'cf_nav_session';
 const KV_DATA_KEY = 'nav_data_v2';
 const KV_WEBDAV_KEY = 'webdav_config_v1';
+const KV_LOGIN_FAIL_PREFIX = 'login_fail_ip:';
+const MAX_LOGIN_FAILS = 3;
 
 // 默认初始数据（默认分组为 APP）
 const DEFAULT_DATA = {
@@ -26,6 +28,26 @@ const DEFAULT_DATA = {
   ]
 };
 
+function sanitizeBgUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('https://') || lower.startsWith('http://') || lower.startsWith('data:image/')) {
+    return trimmed.replace(/["'\\]/g, '');
+  }
+  return '';
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 async function generateToken(user, pass) {
   const encoder = new TextEncoder();
   const data = encoder.encode(user + ':' + pass + ':cf_nav_secret');
@@ -36,20 +58,28 @@ async function generateToken(user, pass) {
 function getCookie(request, name) {
   const cookieHeader = request.headers.get('Cookie');
   if (!cookieHeader) return null;
-  const cookies = cookieHeader.split(';');
-  for (let cookie of cookies) {
-    const [k, v] = cookie.trim().split('=');
-    if (k === name) return v;
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    if (trimmed.slice(0, eq) === name) return trimmed.slice(eq + 1);
   }
   return null;
 }
 
 async function isAuthenticated(request, env) {
   const user = (env.ADMIN_USER || 'admin').trim();
-  const pass = (env.ADMIN_PASS || '123456').trim();
+  const pass = (env.ADMIN_PASS || '').trim();
+  if (!pass) return false;
   const expectedToken = await generateToken(user, pass);
   const token = getCookie(request, SESSION_COOKIE_NAME);
-  return token === expectedToken;
+  return Boolean(token) && timingSafeEqual(token, expectedToken);
+}
+
+function getClientIp(request) {
+  return request.headers.get('CF-Connecting-IP') ||
+    (request.headers.get('X-Forwarded-For') || '').split(',')[0].trim() ||
+    'unknown';
 }
 
 function normalizeData(raw) {
@@ -78,9 +108,11 @@ function normalizeData(raw) {
   const colsNum = Number(base.colsPerRow);
   const colsPerRow = colsNum === 10 ? 10 : 8;
 
+  const bgUrl = typeof base.bgUrl === 'string' ? sanitizeBgUrl(base.bgUrl) : DEFAULT_DATA.bgUrl;
+
   return {
     title: base.title || 'APP',
-    bgUrl: typeof base.bgUrl === 'string' ? base.bgUrl : DEFAULT_DATA.bgUrl,
+    bgUrl,
     bgOpacity,
     colsPerRow,
     activeGroupId,
@@ -95,10 +127,37 @@ export default {
     const method = request.method;
 
     if (path === '/api/login' && method === 'POST') {
-      const { username, password } = await request.json();
       const adminUser = (env.ADMIN_USER || 'admin').trim();
-      const adminPass = (env.ADMIN_PASS || '123456').trim();
-      if (username === adminUser && password === adminPass) {
+      const adminPass = (env.ADMIN_PASS || '').trim();
+      if (!adminPass) {
+        return new Response(JSON.stringify({ ok: false, error: '服务端未配置 ADMIN_PASS 环境变量，已拒绝登录' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      const ip = getClientIp(request);
+      const failKey = KV_LOGIN_FAIL_PREFIX + ip;
+      const failCount = Number(await env.NAV_KV.get(failKey)) || 0;
+
+      if (failCount >= MAX_LOGIN_FAILS) {
+        return new Response(JSON.stringify({ ok: false, error: '连续登录失败已达 3 次，当前 IP 已被永久锁定' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      const body = await request.json().catch(() => ({}));
+      const username = typeof body.username === 'string' ? body.username : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+
+      const userOk = timingSafeEqual(username, adminUser);
+      const passOk = timingSafeEqual(password, adminPass);
+
+      if (userOk && passOk) {
+        if (failCount > 0) {
+          await env.NAV_KV.delete(failKey);
+        }
         const token = await generateToken(adminUser, adminPass);
         return new Response(JSON.stringify({ ok: true }), {
           headers: {
@@ -107,8 +166,16 @@ export default {
           }
         });
       }
-      return new Response(JSON.stringify({ ok: false, error: '用户名或密码错误' }), {
-        status: 401,
+
+      const nextCount = failCount + 1;
+      await env.NAV_KV.put(failKey, String(nextCount));
+      const remaining = Math.max(0, MAX_LOGIN_FAILS - nextCount);
+      const msg = remaining === 0
+        ? '连续登录失败已达 3 次，当前 IP 已被永久锁定'
+        : ('用户名或密码错误（剩余 ' + remaining + ' 次机会）');
+
+      return new Response(JSON.stringify({ ok: false, error: msg }), {
+        status: remaining === 0 ? 403 : 401,
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -117,7 +184,7 @@ export default {
       return new Response(JSON.stringify({ ok: true }), {
         headers: {
           'Content-Type': 'application/json',
-          'Set-Cookie': SESSION_COOKIE_NAME + '=; Path=/; HttpOnly; Max-Age=0'
+          'Set-Cookie': SESSION_COOKIE_NAME + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
         }
       });
     }
@@ -170,7 +237,10 @@ export default {
     if (path === '/api/webdav/backup' && method === 'POST') {
       const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
       if (!cfg || !cfg.url) return new Response(JSON.stringify({ ok: false, error: '请先配置 WebDAV 地址' }), { status: 400 });
-      const data = await env.NAV_KV.get(KV_DATA_KEY) || JSON.stringify(DEFAULT_DATA);
+      const rawData = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' }) || DEFAULT_DATA;
+      const backupObj = normalizeData(rawData);
+      delete backupObj.bgUrl;
+      const data = JSON.stringify(backupObj);
       const targetUrl = cfg.url.replace(/\/$/, '') + (cfg.path.startsWith('/') ? cfg.path : '/' + cfg.path);
       const authHeader = 'Basic ' + btoa(cfg.username + ':' + cfg.password);
       try {
@@ -198,7 +268,12 @@ export default {
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const dataText = await res.text();
-        const parsed = normalizeData(JSON.parse(dataText));
+        const incoming = JSON.parse(dataText);
+        if (typeof incoming.bgUrl !== 'string') {
+          const current = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' });
+          incoming.bgUrl = (current && typeof current.bgUrl === 'string') ? current.bgUrl : DEFAULT_DATA.bgUrl;
+        }
+        const parsed = normalizeData(incoming);
         await env.NAV_KV.put(KV_DATA_KEY, JSON.stringify(parsed));
         return new Response(JSON.stringify({ ok: true, data: parsed }), { headers: { 'Content-Type': 'application/json' } });
       } catch (e) {
@@ -391,6 +466,16 @@ function getAppHTML() {
     '    var editingTarget = null;',
     '    var contextTarget = null;',
     '    var dragSrcIndex = null;',
+    '    function safeBgUrl(url) {',
+    '      if (typeof url !== "string") return "";',
+    '      var t = url.trim();',
+    '      if (!t) return "";',
+    '      var l = t.toLowerCase();',
+    '      if (l.indexOf("https://") === 0 || l.indexOf("http://") === 0 || l.indexOf("data:image/") === 0) {',
+    '        return t.replace(/["\'\\\\]/g, "");',
+    '      }',
+    '      return "";',
+    '    }',
     '    function pad2(n) { return String(n).padStart(2, "0"); }',
     '    function updateClock() {',
     '      var now = new Date();',
@@ -417,10 +502,11 @@ function getAppHTML() {
     '    function applyBackground() {',
     '      var bgLayer = document.getElementById("bgLayer");',
     '      var bgOverlay = document.getElementById("bgOverlay");',
-    '      bgLayer.style.backgroundImage = appData.bgUrl ? "url(\\"" + appData.bgUrl + "\\")" : "none";',
+    '      var cleanUrl = safeBgUrl(appData.bgUrl);',
+    '      bgLayer.style.backgroundImage = cleanUrl ? "url(\\"" + cleanUrl + "\\")" : "none";',
     '      var op = Number.isFinite(Number(appData.bgOpacity)) ? Number(appData.bgOpacity) : 0.35;',
     '      bgOverlay.style.background = "rgba(15, 23, 42, " + op + ")";',
-    '      document.getElementById("cfgBgUrl").value = appData.bgUrl || "";',
+    '      document.getElementById("cfgBgUrl").value = cleanUrl;',
     '      document.getElementById("cfgOpacity").value = op;',
     '      document.getElementById("opacityValue").textContent = Math.round(op * 100) + "%";',
     '    }',
@@ -660,17 +746,19 @@ function getAppHTML() {
     '      if (!file) return;',
     '      if (file.size > 1.5 * 1024 * 1024) alert("图片超过 1.5MB，建议使用更小的图片或压缩后再上传。");',
     '      var reader = new FileReader();',
-    '      reader.onload = function(ev) { appData.bgUrl = ev.target.result; applyBackground(); };',
+    '      reader.onload = function(ev) { appData.bgUrl = safeBgUrl(ev.target.result); applyBackground(); };',
     '      reader.readAsDataURL(file);',
     '    }',
     '    function saveAppearance() {',
-    '      appData.bgUrl = document.getElementById("cfgBgUrl").value.trim();',
+    '      appData.bgUrl = safeBgUrl(document.getElementById("cfgBgUrl").value);',
     '      appData.bgOpacity = Number(document.getElementById("cfgOpacity").value);',
     '      saveData();',
     '      alert("背景设置已保存");',
     '    }',
     '    function exportLocal() {',
-    '      var blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });',
+    '      var backupData = Object.assign({}, appData);',
+    '      delete backupData.bgUrl;',
+    '      var blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });',
     '      var a = document.createElement("a");',
     '      a.href = URL.createObjectURL(blob);',
     '      a.download = "cf-sun-panel-backup.json";',
@@ -681,7 +769,7 @@ function getAppHTML() {
     '      if (!file) return;',
     '      var reader = new FileReader();',
     '      reader.onload = async function(ev) {',
-    '        try { appData = JSON.parse(ev.target.result); await saveData(); alert("本地导入成功！"); } catch (err) { alert("JSON 格式错误"); }',
+    '        try { var imported = JSON.parse(ev.target.result); if (typeof imported.bgUrl !== "string") { imported.bgUrl = appData.bgUrl || ""; } appData = imported; await saveData(); alert("本地导入成功！（已保留当前背景图）"); } catch (err) { alert("JSON 格式错误"); }',
     '      };',
     '      reader.readAsText(file);',
     '    }',
