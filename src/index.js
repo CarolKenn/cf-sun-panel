@@ -237,7 +237,10 @@ export default {
     if (path === '/api/webdav/backup' && method === 'POST') {
       const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
       if (!cfg || !cfg.url) return new Response(JSON.stringify({ ok: false, error: '请先配置 WebDAV 地址' }), { status: 400 });
-      const data = await env.NAV_KV.get(KV_DATA_KEY) || JSON.stringify(DEFAULT_DATA);
+      const rawData = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' }) || DEFAULT_DATA;
+      const backupObj = normalizeData(rawData);
+      delete backupObj.bgUrl;
+      const data = JSON.stringify(backupObj);
       const targetUrl = cfg.url.replace(/\/$/, '') + (cfg.path.startsWith('/') ? cfg.path : '/' + cfg.path);
       const authHeader = 'Basic ' + btoa(cfg.username + ':' + cfg.password);
       try {
@@ -265,7 +268,12 @@ export default {
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const dataText = await res.text();
-        const parsed = normalizeData(JSON.parse(dataText));
+        const incoming = JSON.parse(dataText);
+        if (typeof incoming.bgUrl !== 'string') {
+          const current = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' });
+          incoming.bgUrl = (current && typeof current.bgUrl === 'string') ? current.bgUrl : DEFAULT_DATA.bgUrl;
+        }
+        const parsed = normalizeData(incoming);
         await env.NAV_KV.put(KV_DATA_KEY, JSON.stringify(parsed));
         return new Response(JSON.stringify({ ok: true, data: parsed }), { headers: { 'Content-Type': 'application/json' } });
       } catch (e) {
@@ -748,7 +756,9 @@ function getAppHTML() {
     '      alert("背景设置已保存");',
     '    }',
     '    function exportLocal() {',
-    '      var blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });',
+    '      var backupData = Object.assign({}, appData);',
+    '      delete backupData.bgUrl;',
+    '      var blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });',
     '      var a = document.createElement("a");',
     '      a.href = URL.createObjectURL(blob);',
     '      a.download = "cf-sun-panel-backup.json";',
@@ -759,7 +769,7 @@ function getAppHTML() {
     '      if (!file) return;',
     '      var reader = new FileReader();',
     '      reader.onload = async function(ev) {',
-    '        try { appData = JSON.parse(ev.target.result); await saveData(); alert("本地导入成功！"); } catch (err) { alert("JSON 格式错误"); }',
+    '        try { var imported = JSON.parse(ev.target.result); if (typeof imported.bgUrl !== "string") { imported.bgUrl = appData.bgUrl || ""; } appData = imported; await saveData(); alert("本地导入成功！（已保留当前背景图）"); } catch (err) { alert("JSON 格式错误"); }',
     '      };',
     '      reader.readAsText(file);',
     '    }',
