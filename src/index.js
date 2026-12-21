@@ -138,7 +138,7 @@ export default {
 
       const ip = getClientIp(request);
       const failKey = KV_LOGIN_FAIL_PREFIX + ip;
-      const failCount = Number(await env.NAV_KV.get(failKey)) || 0;
+      const failCount = Number(await env['cf-nav-nav'].get(failKey)) || 0;
 
       if (failCount >= MAX_LOGIN_FAILS) {
         return new Response(JSON.stringify({ ok: false, error: '连续登录失败已达 3 次，当前 IP 已被永久锁定' }), {
@@ -156,7 +156,7 @@ export default {
 
       if (userOk && passOk) {
         if (failCount > 0) {
-          await env.NAV_KV.delete(failKey);
+          await env['cf-nav-nav'].delete(failKey);
         }
         const token = await generateToken(adminUser, adminPass);
         return new Response(JSON.stringify({ ok: true }), {
@@ -168,7 +168,7 @@ export default {
       }
 
       const nextCount = failCount + 1;
-      await env.NAV_KV.put(failKey, String(nextCount));
+      await env['cf-nav-nav'].put(failKey, String(nextCount));
       const remaining = Math.max(0, MAX_LOGIN_FAILS - nextCount);
       const msg = remaining === 0
         ? '连续登录失败已达 3 次，当前 IP 已被永久锁定'
@@ -200,9 +200,9 @@ export default {
 
     if (path === '/api/data') {
       if (method === 'GET') {
-        let data = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' });
+        let data = await env['cf-nav-nav'].get(KV_DATA_KEY, { type: 'json' });
         if (!data) {
-          data = await env.NAV_KV.get('nav_data_v1', { type: 'json' });
+          data = await env['cf-nav-nav'].get('nav_data_v1', { type: 'json' });
         }
         return new Response(JSON.stringify(normalizeData(data || DEFAULT_DATA)), {
           headers: { 'Content-Type': 'application/json' }
@@ -211,7 +211,7 @@ export default {
       if (method === 'POST') {
         const body = await request.json();
         const normalized = normalizeData(body);
-        await env.NAV_KV.put(KV_DATA_KEY, JSON.stringify(normalized));
+        await env['cf-nav-nav'].put(KV_DATA_KEY, JSON.stringify(normalized));
         return new Response(JSON.stringify({ ok: true }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -220,14 +220,14 @@ export default {
 
     if (path === '/api/webdav/config') {
       if (method === 'GET') {
-        const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
+        const cfg = await env['cf-nav-nav'].get(KV_WEBDAV_KEY, { type: 'json' });
         return new Response(JSON.stringify(cfg || { url: '', username: '', password: '', path: '/cf-sun-panel-backup.json' }), {
           headers: { 'Content-Type': 'application/json' }
         });
       }
       if (method === 'POST') {
         const cfg = await request.json();
-        await env.NAV_KV.put(KV_WEBDAV_KEY, JSON.stringify(cfg));
+        await env['cf-nav-nav'].put(KV_WEBDAV_KEY, JSON.stringify(cfg));
         return new Response(JSON.stringify({ ok: true }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -235,9 +235,9 @@ export default {
     }
 
     if (path === '/api/webdav/backup' && method === 'POST') {
-      const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
+      const cfg = await env['cf-nav-nav'].get(KV_WEBDAV_KEY, { type: 'json' });
       if (!cfg || !cfg.url) return new Response(JSON.stringify({ ok: false, error: '请先配置 WebDAV 地址' }), { status: 400 });
-      const rawData = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' }) || DEFAULT_DATA;
+      const rawData = await env['cf-nav-nav'].get(KV_DATA_KEY, { type: 'json' }) || DEFAULT_DATA;
       const backupObj = normalizeData(rawData);
       delete backupObj.bgUrl;
       const data = JSON.stringify(backupObj);
@@ -257,7 +257,7 @@ export default {
     }
 
     if (path === '/api/webdav/restore' && method === 'POST') {
-      const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
+      const cfg = await env['cf-nav-nav'].get(KV_WEBDAV_KEY, { type: 'json' });
       if (!cfg || !cfg.url) return new Response(JSON.stringify({ ok: false, error: '请先配置 WebDAV 地址' }), { status: 400 });
       const targetUrl = cfg.url.replace(/\/$/, '') + (cfg.path.startsWith('/') ? cfg.path : '/' + cfg.path);
       const authHeader = 'Basic ' + btoa(cfg.username + ':' + cfg.password);
@@ -270,11 +270,11 @@ export default {
         const dataText = await res.text();
         const incoming = JSON.parse(dataText);
         if (typeof incoming.bgUrl !== 'string') {
-          const current = await env.NAV_KV.get(KV_DATA_KEY, { type: 'json' });
+          const current = await env['cf-nav-nav'].get(KV_DATA_KEY, { type: 'json' });
           incoming.bgUrl = (current && typeof current.bgUrl === 'string') ? current.bgUrl : DEFAULT_DATA.bgUrl;
         }
         const parsed = normalizeData(incoming);
-        await env.NAV_KV.put(KV_DATA_KEY, JSON.stringify(parsed));
+        await env['cf-nav-nav'].put(KV_DATA_KEY, JSON.stringify(parsed));
         return new Response(JSON.stringify({ ok: true, data: parsed }), { headers: { 'Content-Type': 'application/json' } });
       } catch (e) {
         return new Response(JSON.stringify({ ok: false, error: 'WebDAV 恢复失败: ' + e.message }), { status: 500 });
