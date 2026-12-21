@@ -419,4 +419,4 @@ function getAppHTML() {
     '    addBtn.type = "button";' +
     '    addBtn.title = "向 " + g.name + " 添加网址";' +
     '    addBtn.textContent = "+";' +
-    '    addBtn.className = "group-add-btn opacity-0 pointer-events-none ml-0.5 w-5 h-5 rounded-full bg-blue-500/80 hover:bg-blue-400 text-white
+    '    addBtn.className = 'group-add-btn opacity-0 pointer-events-none ml-0.5 w-5 h-5 rounded-full bg-blue-500/80 hover:bg-blue-400 text-white text-xs flex items-center justify-center transition-opacity duration-150';
