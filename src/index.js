@@ -8,18 +8,18 @@ const KV_WEBDAV_KEY = 'webdav_config_v1';
 
 // 默认初始数据（默认分组为 APP）
 const DEFAULT_DATA = {
-  title: "APP",
-  bgUrl: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80",
+  title: 'APP',
+  bgUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80',
   bgOpacity: 0.35,
-  activeGroupId: "g_app",
+  activeGroupId: 'g_app',
   groups: [
     {
-      id: "g_app",
-      name: "APP",
+      id: 'g_app',
+      name: 'APP',
       items: [
-        { id: "i1", title: "GitHub", url: "https://github.com", desc: "代码托管", icon: "https://github.githubassets.com/favicons/favicon.svg" },
-        { id: "i2", title: "Cloudflare", url: "https://dash.cloudflare.com", desc: "控制台", icon: "https://dash.cloudflare.com/favicon.ico" },
-        { id: "i3", title: "Bilibili", url: "https://www.bilibili.com", desc: "哔哩哔哩", icon: "https://www.bilibili.com/favicon.ico" }
+        { id: 'i1', title: 'GitHub', url: 'https://github.com', desc: '代码托管', icon: 'https://github.githubassets.com/favicons/favicon.svg' },
+        { id: 'i2', title: 'Cloudflare', url: 'https://dash.cloudflare.com', desc: '控制台', icon: 'https://dash.cloudflare.com/favicon.ico' },
+        { id: 'i3', title: 'Bilibili', url: 'https://www.bilibili.com', desc: '哔哩哔哩', icon: 'https://www.bilibili.com/favicon.ico' }
       ]
     }
   ]
@@ -27,7 +27,7 @@ const DEFAULT_DATA = {
 
 async function generateToken(user, pass) {
   const encoder = new TextEncoder();
-  const data = encoder.encode(`${user}:${pass}:cf_nav_secret`);
+  const data = encoder.encode(user + ':' + pass + ':cf_nav_secret');
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -44,8 +44,8 @@ function getCookie(request, name) {
 }
 
 async function isAuthenticated(request, env) {
-  const user = env.ADMIN_USER || 'admin';
-  const pass = env.ADMIN_PASS || '123456';
+  const user = (env.ADMIN_USER || 'admin').trim();
+  const pass = (env.ADMIN_PASS || '123456').trim();
   const expectedToken = await generateToken(user, pass);
   const token = getCookie(request, SESSION_COOKIE_NAME);
   return token === expectedToken;
@@ -98,18 +98,21 @@ export default {
         return new Response(JSON.stringify({ ok: true }), {
           headers: {
             'Content-Type': 'application/json',
-            'Set-Cookie': `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
+            'Set-Cookie': SESSION_COOKIE_NAME + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'
           }
         });
       }
-      return new Response(JSON.stringify({ ok: false, error: '用户名或密码错误' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ok: false, error: '用户名或密码错误' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     if (path === '/api/logout' && method === 'POST') {
       return new Response(JSON.stringify({ ok: true }), {
         headers: {
           'Content-Type': 'application/json',
-          'Set-Cookie': `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0`
+          'Set-Cookie': SESSION_COOKIE_NAME + '=; Path=/; HttpOnly; Max-Age=0'
         }
       });
     }
@@ -117,7 +120,10 @@ export default {
     const authed = await isAuthenticated(request, env);
 
     if (path.startsWith('/api/') && !authed) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     if (path === '/api/data') {
@@ -126,25 +132,33 @@ export default {
         if (!data) {
           data = await env.NAV_KV.get('nav_data_v1', { type: 'json' });
         }
-        return new Response(JSON.stringify(normalizeData(data || DEFAULT_DATA)), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify(normalizeData(data || DEFAULT_DATA)), {
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
       if (method === 'POST') {
         const body = await request.json();
         const normalized = normalizeData(body);
         await env.NAV_KV.put(KV_DATA_KEY, JSON.stringify(normalized));
-        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
     }
 
     if (path === '/api/webdav/config') {
       if (method === 'GET') {
         const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
-        return new Response(JSON.stringify(cfg || { url: '', username: '', password: '', path: '/cf-sun-panel-backup.json' }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify(cfg || { url: '', username: '', password: '', path: '/cf-sun-panel-backup.json' }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
       if (method === 'POST') {
         const cfg = await request.json();
         await env.NAV_KV.put(KV_WEBDAV_KEY, JSON.stringify(cfg));
-        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
     }
 
@@ -153,14 +167,14 @@ export default {
       if (!cfg || !cfg.url) return new Response(JSON.stringify({ ok: false, error: '请先配置 WebDAV 地址' }), { status: 400 });
       const data = await env.NAV_KV.get(KV_DATA_KEY) || JSON.stringify(DEFAULT_DATA);
       const targetUrl = cfg.url.replace(/\/$/, '') + (cfg.path.startsWith('/') ? cfg.path : '/' + cfg.path);
-      const authHeader = 'Basic ' + btoa(`${cfg.username}:${cfg.password}`);
+      const authHeader = 'Basic ' + btoa(cfg.username + ':' + cfg.password);
       try {
         const res = await fetch(targetUrl, {
           method: 'PUT',
-          headers: { 'Authorization': authHeader, 'Content-Type': 'application/json' },
+          headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
           body: data
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
       } catch (e) {
         return new Response(JSON.stringify({ ok: false, error: 'WebDAV 上传失败: ' + e.message }), { status: 500 });
@@ -171,13 +185,13 @@ export default {
       const cfg = await env.NAV_KV.get(KV_WEBDAV_KEY, { type: 'json' });
       if (!cfg || !cfg.url) return new Response(JSON.stringify({ ok: false, error: '请先配置 WebDAV 地址' }), { status: 400 });
       const targetUrl = cfg.url.replace(/\/$/, '') + (cfg.path.startsWith('/') ? cfg.path : '/' + cfg.path);
-      const authHeader = 'Basic ' + btoa(`${cfg.username}:${cfg.password}`);
+      const authHeader = 'Basic ' + btoa(cfg.username + ':' + cfg.password);
       try {
         const res = await fetch(targetUrl, {
           method: 'GET',
-          headers: { 'Authorization': authHeader }
+          headers: { Authorization: authHeader }
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const dataText = await res.text();
         const parsed = normalizeData(JSON.parse(dataText));
         await env.NAV_KV.put(KV_DATA_KEY, JSON.stringify(parsed));
@@ -195,585 +209,214 @@ export default {
 };
 
 function getLoginHTML() {
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>登录 - 导航面板</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-slate-900 min-h-screen flex items-center justify-center bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80')">
-  <div class="bg-white/15 backdrop-blur-xl border border-white/20 p-8 rounded-2xl shadow-2xl w-full max-w-sm text-white">
-    <h1 class="text-2xl font-bold text-center mb-6">欢迎回来</h1>
-    <form id="loginForm" class="space-y-4">
-      <div>
-        <label class="block text-sm mb-1 text-white/80">用户名</label>
-        <input type="text" id="username" required class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-400 text-white placeholder-white/50" placeholder="admin">
-      </div>
-      <div>
-        <label class="block text-sm mb-1 text-white/80">密码</label>
-        <input type="password" id="password" required class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-400 text-white placeholder-white/50" placeholder="••••••">
-      </div>
-      <p id="errMsg" class="text-red-300 text-sm hidden"></p>
-      <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 transition font-medium shadow-lg">登录</button>
-    </form>
-  </div>
-  <script>
-    document.getElementById('loginForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const username = document.getElementById('username').value;
-      const password = document.getElementById('password').value;
-      const res = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      if (res.ok) {
-        location.reload();
-      } else {
-        const d = await res.json();
-        const err = document.getElementById('errMsg');
-        err.textContent = d.error || '登录失败';
-        err.classList.remove('hidden');
-      }
-    };
-  </script>
-</body>
-</html>`;
+  return '<!DOCTYPE html>' +
+    '<html lang="zh-CN">' +
+    '<head>' +
+    '<meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+    '<title>登录 - 导航面板</title>' +
+    '<script src="https://cdn.tailwindcss.com"></script>' +
+    '</head>' +
+    '<body class="bg-slate-900 min-h-screen flex items-center justify-center bg-cover bg-center" style="background-image: url(\'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80\')">' +
+    '<div class="bg-white/15 backdrop-blur-xl border border-white/20 p-8 rounded-2xl shadow-2xl w-full max-w-sm text-white">' +
+    '<h1 class="text-2xl font-bold text-center mb-6">欢迎回来</h1>' +
+    '<form id="loginForm" class="space-y-4">' +
+    '<div>' +
+    '<label class="block text-sm mb-1 text-white/80">用户名</label>' +
+    '<input type="text" id="username" required class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-400 text-white placeholder-white/50" placeholder="admin">' +
+    '</div>' +
+    '<div>' +
+    '<label class="block text-sm mb-1 text-white/80">密码</label>' +
+    '<input type="password" id="password" required class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-400 text-white placeholder-white/50" placeholder="••••••">' +
+    '</div>' +
+    '<p id="errMsg" class="text-red-300 text-sm hidden"></p>' +
+    '<button type="submit" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 transition font-medium shadow-lg">登录</button>' +
+    '</form>' +
+    '</div>' +
+    '<script>' +
+    'document.getElementById("loginForm").onsubmit = async function(e) {' +
+    '  e.preventDefault();' +
+    '  const username = document.getElementById("username").value;' +
+    '  const password = document.getElementById("password").value;' +
+    '  const res = await fetch("/api/login", {' +
+    '    method: "POST",' +
+    '    headers: { "Content-Type": "application/json" },' +
+    '    body: JSON.stringify({ username: username, password: password })' +
+    '  });' +
+    '  if (res.ok) {' +
+    '    location.reload();' +
+    '  } else {' +
+    '    const d = await res.json();' +
+    '    const err = document.getElementById("errMsg");' +
+    '    err.textContent = d.error || "登录失败";' +
+    '    err.classList.remove("hidden");' +
+    '  }' +
+    '};' +
+    '</script>' +
+    '</body>' +
+    '</html>';
 }
 
 function getAppHTML() {
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>APP</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    .glass { background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.18); }
-    .glass-dark { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.14); }
-    .card-hover:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.24); }
-    .group-tab:hover .group-add-btn { opacity: 1; pointer-events: auto; }
-    .group-tab.active .group-add-btn { opacity: 0.75; pointer-events: auto; }
-  </style>
-</head>
-<body class="min-h-screen bg-slate-900 text-white relative overflow-x-hidden">
-  <!-- 背景层与遮罩层 -->
-  <div id="bgLayer" class="fixed inset-0 bg-cover bg-center bg-no-repeat -z-20 transition-all duration-500"></div>
-  <div id="bgOverlay" class="fixed inset-0 -z-10 transition-opacity duration-300" style="background: rgba(15, 23, 42, 0.35);"></div>
-
-  <div class="min-h-screen flex flex-col">
-    <!-- 顶部操作栏（去掉左上角标题与搜索栏，仅保留右上角控制按钮） -->
-    <header class="px-6 py-4 flex justify-end items-center">
-      <div class="flex gap-2">
-        <button onclick="openModal('settingsModal')" class="glass px-3 py-1.5 rounded-lg text-sm hover:bg-white/25 transition">⚙ 设置/备份</button>
-        <button onclick="logout()" class="glass px-3 py-1.5 rounded-lg text-sm hover:bg-red-500/50 transition">退出</button>
-      </div>
-    </header>
-
-    <!-- 居中日期时间显示 -->
-    <section class="flex flex-col items-center justify-center mt-2 mb-8 px-4 select-none text-center">
-      <div id="clockTime" class="text-5xl sm:text-6xl font-light tracking-wider drop-shadow-lg tabular-nums">00:00:00</div>
-      <div id="clockDate" class="mt-2 text-sm sm:text-base text-white/80 tracking-wide drop-shadow"></div>
-    </section>
-
-    <!-- 分组栏（默认 APP，悬停/激活时显示隐藏的 + 号用于添加网址） -->
-    <nav id="groupsBar" class="flex flex-wrap items-center justify-center gap-2.5 px-6 mb-8"></nav>
-
-    <!-- 当前分组标签网格（紧凑卡片，避免过长） -->
-    <main class="flex-1 w-full max-w-6xl mx-auto px-6 pb-16">
-      <div id="cardsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5"></div>
-    </main>
-  </div>
-
-  <!-- 右键菜单（编辑/删除标签页） -->
-  <div id="contextMenu" class="hidden fixed z-50 glass-dark rounded-xl py-1.5 w-36 shadow-2xl text-sm">
-    <button onclick="editContextItem()" class="w-full text-left px-3.5 py-2 hover:bg-white/15 flex items-center gap-2">✏️ 编辑标签</button>
-    <button onclick="deleteContextItem()" class="w-full text-left px-3.5 py-2 hover:bg-red-500/30 text-red-300 flex items-center gap-2">🗑 删除标签</button>
-  </div>
-
-  <!-- 添加/编辑网站弹窗 -->
-  <div id="itemModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-    <div class="glass-dark rounded-2xl p-6 w-full max-w-md space-y-4">
-      <h2 id="itemModalTitle" class="text-lg font-bold">添加网站</h2>
-      <input id="itemGroupSelect" type="hidden">
-      <div>
-        <label class="block text-xs text-white/70 mb-1">所属分组</label>
-        <select id="itemGroupDropdown" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-white/20 text-sm"></select>
-      </div>
-      <input id="itemTitle" type="text" placeholder="网站名称" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">
-      <input id="itemUrl" type="url" placeholder="https://..." class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">
-      <input id="itemDesc" type="text" placeholder="简短描述（可选）" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">
-      <input id="itemIcon" type="text" placeholder="图标 URL（留空自动获取）" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeModal('itemModal')" class="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm">取消</button>
-        <button onclick="saveItemModal()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm">保存</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 设置与备份弹窗 -->
-  <div id="settingsModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-    <div class="glass-dark rounded-2xl p-6 w-full max-w-lg space-y-5 max-h-[90vh] overflow-y-auto">
-      <div class="flex justify-between items-center">
-        <h2 class="text-lg font-bold">设置与数据备份</h2>
-        <button onclick="closeModal('settingsModal')" class="text-white/60 hover:text-white">✕</button>
-      </div>
-
-      <!-- 分组管理 -->
-      <div class="space-y-2.5 border-b border-white/10 pb-4">
-        <h3 class="text-sm font-semibold text-sky-300">分组管理</h3>
-        <div class="flex gap-2">
-          <input id="newGroupName" type="text" placeholder="新分组名称（如：工作、AI）" class="flex-1 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">
-          <button onclick="addGroup()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-sm hover:bg-sky-500">新增分组</button>
-        </div>
-        <div id="groupManageList" class="space-y-1.5 pt-1"></div>
-      </div>
-
-      <!-- 背景图片与透明度 -->
-      <div class="space-y-2.5 border-b border-white/10 pb-4">
-        <h3 class="text-sm font-semibold text-blue-300">背景设置</h3>
-        <input id="cfgBgUrl" type="text" placeholder="背景图片 URL 或本地上传" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">
-        <div class="flex items-center gap-2">
-          <label class="px-3 py-1.5 rounded-lg bg-white/15 text-sm hover:bg-white/25 cursor-pointer">
-            上传本地背景图
-            <input type="file" accept="image/*" onchange="uploadLocalBg(event)" class="hidden">
-          </label>
-          <span class="text-xs text-white/60">建议 &lt; 1.5MB 以免超出 KV 写入限制</span>
-        </div>
-        <div class="pt-1">
-          <div class="flex justify-between text-xs text-white/75 mb-1">
-            <span>遮罩透明度</span>
-            <span id="opacityValue">35%</span>
-          </div>
-          <input id="cfgOpacity" type="range" min="0" max="0.9" step="0.05" value="0.35" oninput="previewOpacity(this.value)" class="w-full accent-blue-500">
-        </div>
-        <button onclick="saveAppearance()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-sm hover:bg-blue-500">保存外观</button>
-      </div>
-
-      <!-- 本地备份 -->
-      <div class="space-y-2 border-b border-white/10 pb-4">
-        <h3 class="text-sm font-semibold text-emerald-300">本地备份与恢复</h3>
-        <div class="flex gap-2">
-          <button onclick="exportLocal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-sm hover:bg-emerald-500">导出 JSON</button>
-          <label class="px-3 py-1.5 rounded-lg bg-white/15 text-sm hover:bg-white/25 cursor-pointer">
-            导入 JSON
-            <input type="file" accept=".json" onchange="importLocal(event)" class="hidden">
-          </label>
-        </div>
-      </div>
-
-      <!-- WebDAV 备份 -->
-      <div class="space-y-2">
-        <h3 class="text-sm font-semibold text-amber-300">WebDAV 备份与恢复</h3>
-        <input id="wdUrl" type="url" placeholder="WebDAV 地址 (如 https://dav.jianguoyun.com/dav/)" class="w-full px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">
-        <div class="grid grid-cols-2 gap-2">
-          <input id="wdUser" type="text" placeholder="账号" class="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">
-          <input id="wdPass" type="password" placeholder="密码/应用授权码" class="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">
-        </div>
-        <input id="wdPath" type="text" placeholder="备份文件路径 (/cf-sun-panel-backup.json)" class="w-full px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">
-        <div class="flex flex-wrap gap-2 pt-1">
-          <button onclick="saveWebDAV()" class="px-3 py-1.5 rounded-lg bg-white/15 text-sm hover:bg-white/25">保存配置</button>
-          <button onclick="webdavBackup()" class="px-3 py-1.5 rounded-lg bg-amber-600 text-sm hover:bg-amber-500">立即备份到 WebDAV</button>
-          <button onclick="webdavRestore()" class="px-3 py-1.5 rounded-lg bg-purple-600 text-sm hover:bg-purple-500">从 WebDAV 恢复</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    let appData = {
-      title: 'APP',
-      bgUrl: '',
-      bgOpacity: 0.35,
-      activeGroupId: 'g_app',
-      groups: [{ id: 'g_app', name: 'APP', items: [] }]
-    };
-
-    let editingTarget = null; // { groupIdx, itemIdx } 或 null（表示新增）
-    let contextTarget = null; // { groupIdx, itemIdx }
-
-    function updateClock() {
-      const now = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      document.getElementById('clockTime').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-      const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-      document.getElementById('clockDate').textContent = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${weekdays[now.getDay()]}`;
-    }
-
-    async function init() {
-      updateClock();
-      setInterval(updateClock, 1000);
-
-      const res = await fetch('/api/data');
-      appData = await res.json();
-      if (!appData.groups || appData.groups.length === 0) {
-        appData.groups = [{ id: 'g_app', name: 'APP', items: [] }];
-      }
-      if (!appData.activeGroupId || !appData.groups.some(g => g.id === appData.activeGroupId)) {
-        appData.activeGroupId = appData.groups[0].id;
-      }
-      render();
-
-      const wdRes = await fetch('/api/webdav/config');
-      const wd = await wdRes.json();
-      document.getElementById('wdUrl').value = wd.url || '';
-      document.getElementById('wdUser').value = wd.username || '';
-      document.getElementById('wdPass').value = wd.password || '';
-      document.getElementById('wdPath').value = wd.path || '/cf-sun-panel-backup.json';
-    }
-
-    function applyBackground() {
-      const bgLayer = document.getElementById('bgLayer');
-      const bgOverlay = document.getElementById('bgOverlay');
-      if (appData.bgUrl) {
-        bgLayer.style.backgroundImage = `url("${appData.bgUrl}")`;
-      } else {
-        bgLayer.style.backgroundImage = 'none';
-      }
-      const op = Number.isFinite(Number(appData.bgOpacity)) ? Number(appData.bgOpacity) : 0.35;
-      bgOverlay.style.background = `rgba(15, 23, 42, ${op})`;
-      document.getElementById('cfgBgUrl').value = appData.bgUrl || '';
-      document.getElementById('cfgOpacity').value = op;
-      document.getElementById('opacityValue').textContent = Math.round(op * 100) + '%';
-    }
-
-    function previewOpacity(val) {
-      const op = Number(val);
-      document.getElementById('bgOverlay').style.background = `rgba(15, 23, 42, ${op})`;
-      document.getElementById('opacityValue').textContent = Math.round(op * 100) + '%';
-    }
-
-    function renderGroupsBar() {
-      const bar = document.getElementById('groupsBar');
-      bar.innerHTML = '';
-      appData.groups.forEach((g, gi) => {
-        const isActive = g.id === appData.activeGroupId;
-        const wrap = document.createElement('div');
-        wrap.className = `group-tab ${isActive ? 'active glass bg-white/25 ring-1 ring-white/40' : 'glass hover:bg-white/20'} relative flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition cursor-pointer`;
-        wrap.onclick = () => {
-          appData.activeGroupId = g.id;
-          renderCards();
-          renderGroupsBar();
-          saveData(false);
-        };
-
-        const label = document.createElement('span');
-        label.textContent = g.name;
-        label.className = 'font-medium';
-
-        const addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.title = `向 ${g.name} 添加网址`;
-        addBtn.textContent = '+';
-        addBtn.className = 'group-add-btn opacity-0 pointer-events-none ml-0.5 w-5 h-5 rounded-full bg-blue-500/80 hover:bg-blue-400 text-white text-xs flex items-center justify-center transition-opacity duration-150';
-        addBtn.onclick = (e) => {
-          e.stopPropagation();
-          openAddItemModal(gi);
-        };
-
-        wrap.appendChild(label);
-        wrap.appendChild(addBtn);
-        bar.appendChild(wrap);
-      });
-    }
-
-    function renderCards() {
-      const grid = document.getElementById('cardsGrid');
-      grid.innerHTML = '';
-      const gi = Math.max(0, appData.groups.findIndex(g => g.id === appData.activeGroupId));
-      const group = appData.groups[gi];
-      if (!group) return;
-
-      group.items.forEach((item, ii) => {
-        const icon = item.icon || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(item.url)}&sz=64`;
-        const a = document.createElement('a');
-        a.href = item.url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.className = 'glass card-hover rounded-xl px-3 py-2.5 flex items-center gap-2.5 transition duration-200 min-w-0';
-        a.oncontextmenu = (e) => {
-          e.preventDefault();
-          showContextMenu(e.clientX, e.clientY, gi, ii);
-        };
-
-        const img = document.createElement('img');
-        img.src = icon;
-        img.onerror = () => { img.src = 'https://www.google.com/favicon.ico'; };
-        img.className = 'w-7 h-7 rounded-md object-contain bg-white/10 p-0.5 shrink-0';
-
-        const textWrap = document.createElement('div');
-        textWrap.className = 'min-w-0 flex-1';
-
-        const titleEl = document.createElement('div');
-        titleEl.textContent = item.title;
-        titleEl.className = 'text-xs sm:text-sm font-medium truncate';
-
-        textWrap.appendChild(titleEl);
-        if (item.desc) {
-          const descEl = document.createElement('div');
-          descEl.textContent = item.desc;
-          descEl.className = 'text-[11px] text-white/60 truncate';
-          textWrap.appendChild(descEl);
-        }
-
-        a.appendChild(img);
-        a.appendChild(textWrap);
-        grid.appendChild(a);
-      });
-    }
-
-    function renderGroupManageList() {
-      const list = document.getElementById('groupManageList');
-      list.innerHTML = '';
-      appData.groups.forEach((g, gi) => {
-        const row = document.createElement('div');
-        row.className = 'flex items-center justify-between bg-white/10 px-3 py-1.5 rounded-lg text-sm';
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${g.name} (${g.items.length})`;
-
-        const actions = document.createElement('div');
-        actions.className = 'flex gap-2';
-
-        const renameBtn = document.createElement('button');
-        renameBtn.textContent = '重命名';
-        renameBtn.className = 'text-xs text-sky-300 hover:underline';
-        renameBtn.onclick = () => {
-          const next = prompt('输入新的分组名称：', g.name);
-          if (next && next.trim()) {
-            g.name = next.trim();
-            saveData();
-          }
-        };
-
-        actions.appendChild(renameBtn);
-        if (appData.groups.length > 1) {
-          const delBtn = document.createElement('button');
-          delBtn.textContent = '删除';
-          delBtn.className = 'text-xs text-red-300 hover:underline';
-          delBtn.onclick = () => {
-            if (!confirm(`确定删除分组“${g.name}”及其下所有网址？`)) return;
-            appData.groups.splice(gi, 1);
-            if (!appData.groups.some(x => x.id === appData.activeGroupId)) {
-              appData.activeGroupId = appData.groups[0].id;
-            }
-            saveData();
-          };
-          actions.appendChild(delBtn);
-        }
-
-        row.appendChild(nameSpan);
-        row.appendChild(actions);
-        list.appendChild(row);
-      });
-    }
-
-    function render() {
-      const activeGroup = appData.groups.find(g => g.id === appData.activeGroupId) || appData.groups[0];
-      document.title = activeGroup ? activeGroup.name : 'APP';
-      applyBackground();
-      renderGroupsBar();
-      renderCards();
-      renderGroupManageList();
-    }
-
-    async function saveData(shouldRender = true) {
-      await fetch('/api/data', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(appData)
-      });
-      if (shouldRender) render();
-    }
-
-    function populateGroupDropdown(selectedGi) {
-      const sel = document.getElementById('itemGroupDropdown');
-      sel.innerHTML = '';
-      appData.groups.forEach((g, idx) => {
-        const opt = document.createElement('option');
-        opt.value = String(idx);
-        opt.textContent = g.name;
-        if (idx === selectedGi) opt.selected = true;
-        sel.appendChild(opt);
-      });
-    }
-
-    function openAddItemModal(gi) {
-      editingTarget = null;
-      document.getElementById('itemModalTitle').textContent = '添加网站';
-      populateGroupDropdown(gi);
-      document.getElementById('itemTitle').value = '';
-      document.getElementById('itemUrl').value = '';
-      document.getElementById('itemDesc').value = '';
-      document.getElementById('itemIcon').value = '';
-      openModal('itemModal');
-    }
-
-    function showContextMenu(x, y, gi, ii) {
-      contextTarget = { groupIdx: gi, itemIdx: ii };
-      const menu = document.getElementById('contextMenu');
-      menu.style.left = Math.min(x, window.innerWidth - 160) + 'px';
-      menu.style.top = Math.min(y, window.innerHeight - 100) + 'px';
-      menu.classList.remove('hidden');
-    }
-
-    function hideContextMenu() {
-      document.getElementById('contextMenu').classList.add('hidden');
-    }
-
-    function editContextItem() {
-      hideContextMenu();
-      if (!contextTarget) return;
-      const { groupIdx, itemIdx } = contextTarget;
-      const item = appData.groups[groupIdx]?.items[itemIdx];
-      if (!item) return;
-
-      editingTarget = { groupIdx, itemIdx };
-      document.getElementById('itemModalTitle').textContent = '编辑标签';
-      populateGroupDropdown(groupIdx);
-      document.getElementById('itemTitle').value = item.title || '';
-      document.getElementById('itemUrl').value = item.url || '';
-      document.getElementById('itemDesc').value = item.desc || '';
-      document.getElementById('itemIcon').value = item.icon || '';
-      openModal('itemModal');
-    }
-
-    function deleteContextItem() {
-      hideContextMenu();
-      if (!contextTarget) return;
-      const { groupIdx, itemIdx } = contextTarget;
-      const item = appData.groups[groupIdx]?.items[itemIdx];
-      if (!item) return;
-      if (!confirm(`确定删除标签“${item.title}”？`)) return;
-      appData.groups[groupIdx].items.splice(itemIdx, 1);
-      saveData();
-    }
-
-    function saveItemModal() {
-      const targetGi = Number(document.getElementById('itemGroupDropdown').value);
-      const title = document.getElementById('itemTitle').value.trim();
-      const url = document.getElementById('itemUrl').value.trim();
-      const desc = document.getElementById('itemDesc').value.trim();
-      const icon = document.getElementById('itemIcon').value.trim();
-      if (!title || !url) return alert('请填写名称和网址');
-
-      const newItem = {
-        id: editingTarget ? appData.groups[editingTarget.groupIdx].items[editingTarget.itemIdx].id : ('i_' + Date.now()),
-        title,
-        url,
-        desc,
-        icon
-      };
-
-      if (editingTarget) {
-        const { groupIdx, itemIdx } = editingTarget;
-        appData.groups[groupIdx].items.splice(itemIdx, 1);
-        appData.groups[targetGi].items.push(newItem);
-      } else {
-        appData.groups[targetGi].items.push(newItem);
-      }
-
-      appData.activeGroupId = appData.groups[targetGi].id;
-      closeModal('itemModal');
-      saveData();
-    }
-
-    function addGroup() {
-      const name = document.getElementById('newGroupName').value.trim();
-      if (!name) return alert('请输入分组名称');
-      const g = { id: 'g_' + Date.now(), name, items: [] };
-      appData.groups.push(g);
-      appData.activeGroupId = g.id;
-      document.getElementById('newGroupName').value = '';
-      saveData();
-    }
-
-    function uploadLocalBg(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (file.size > 1.5 * 1024 * 1024) {
-        alert('图片超过 1.5MB，建议使用更小的图片或压缩后再上传。');
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        appData.bgUrl = ev.target.result;
-        applyBackground();
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function saveAppearance() {
-      appData.bgUrl = document.getElementById('cfgBgUrl').value.trim();
-      appData.bgOpacity = Number(document.getElementById('cfgOpacity').value);
-      saveData();
-      alert('背景设置已保存');
-    }
-
-    function exportLocal() {
-      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'cf-sun-panel-backup.json';
-      a.click();
-    }
-
-    function importLocal(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
-        try {
-          appData = JSON.parse(ev.target.result);
-          await saveData();
-          alert('本地导入成功！');
-        } catch {
-          alert('JSON 格式错误');
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    async function saveWebDAV() {
-      const cfg = {
-        url: document.getElementById('wdUrl').value.trim(),
-        username: document.getElementById('wdUser').value.trim(),
-        password: document.getElementById('wdPass').value,
-        path: document.getElementById('wdPath').value.trim() || '/cf-sun-panel-backup.json'
-      };
-      await fetch('/api/webdav/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
-      alert('WebDAV 配置已保存');
-    }
-
-    async function webdavBackup() {
-      const res = await fetch('/api/webdav/backup', { method: 'POST' });
-      const d = await res.json();
-      alert(d.ok ? 'WebDAV 备份成功！' : d.error);
-    }
-
-    async function webdavRestore() {
-      if (!confirm('恢复将覆盖当前面板数据，确定继续？')) return;
-      const res = await fetch('/api/webdav/restore', { method: 'POST' });
-      const d = await res.json();
-      if (d.ok) { appData = d.data; render(); alert('WebDAV 恢复成功！'); }
-      else alert(d.error);
-    }
-
-    async function logout() {
-      await fetch('/api/logout', { method: 'POST' });
-      location.reload();
-    }
-
-    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
-    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest('#contextMenu')) hideContextMenu();
-    });
-
-    init();
-  </script>
-</body>
-</html>`;
-}
+  return '<!DOCTYPE html>' +
+    '<html lang="zh-CN">' +
+    '<head>' +
+    '<meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+    '<title>APP</title>' +
+    '<script src="https://cdn.tailwindcss.com"></script>' +
+    '<style>' +
+    '.glass { background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.18); }' +
+    '.glass-dark { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.14); }' +
+    '.card-hover:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.24); }' +
+    '.group-tab:hover .group-add-btn { opacity: 1; pointer-events: auto; }' +
+    '.group-tab.active .group-add-btn { opacity: 0.75; pointer-events: auto; }' +
+    '</style>' +
+    '</head>' +
+    '<body class="min-h-screen bg-slate-900 text-white relative overflow-x-hidden">' +
+    '<div id="bgLayer" class="fixed inset-0 bg-cover bg-center bg-no-repeat -z-20 transition-all duration-500"></div>' +
+    '<div id="bgOverlay" class="fixed inset-0 -z-10 transition-opacity duration-300" style="background: rgba(15, 23, 42, 0.35);"></div>' +
+    '<div class="min-h-screen flex flex-col">' +
+    '<header class="px-6 py-4 flex justify-end items-center">' +
+    '<div class="flex gap-2">' +
+    '<button onclick="openModal(\'settingsModal\')" class="glass px-3 py-1.5 rounded-lg text-sm hover:bg-white/25 transition">⚙ 设置/备份</button>' +
+    '<button onclick="logout()" class="glass px-3 py-1.5 rounded-lg text-sm hover:bg-red-500/50 transition">退出</button>' +
+    '</div>' +
+    '</header>' +
+    '<section class="flex flex-col items-center justify-center mt-2 mb-8 px-4 select-none text-center">' +
+    '<div id="clockTime" class="text-5xl sm:text-6xl font-light tracking-wider drop-shadow-lg tabular-nums">00:00:00</div>' +
+    '<div id="clockDate" class="mt-2 text-sm sm:text-base text-white/80 tracking-wide drop-shadow"></div>' +
+    '</section>' +
+    '<nav id="groupsBar" class="flex flex-wrap items-center justify-center gap-2.5 px-6 mb-8"></nav>' +
+    '<main class="flex-1 w-full max-w-6xl mx-auto px-6 pb-16">' +
+    '<div id="cardsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5"></div>' +
+    '</main>' +
+    '</div>' +
+    '<div id="contextMenu" class="hidden fixed z-50 glass-dark rounded-xl py-1.5 w-36 shadow-2xl text-sm">' +
+    '<button onclick="editContextItem()" class="w-full text-left px-3.5 py-2 hover:bg-white/15 flex items-center gap-2">✏️ 编辑标签</button>' +
+    '<button onclick="deleteContextItem()" class="w-full text-left px-3.5 py-2 hover:bg-red-500/30 text-red-300 flex items-center gap-2">🗑 删除标签</button>' +
+    '</div>' +
+    '<div id="itemModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">' +
+    '<div class="glass-dark rounded-2xl p-6 w-full max-w-md space-y-4">' +
+    '<h2 id="itemModalTitle" class="text-lg font-bold">添加网站</h2>' +
+    '<div>' +
+    '<label class="block text-xs text-white/70 mb-1">所属分组</label>' +
+    '<select id="itemGroupDropdown" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-white/20 text-sm"></select>' +
+    '</div>' +
+    '<input id="itemTitle" type="text" placeholder="网站名称" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<input id="itemUrl" type="url" placeholder="https://..." class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<input id="itemDesc" type="text" placeholder="简短描述（可选）" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<input id="itemIcon" type="text" placeholder="图标 URL（留空自动获取）" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<div class="flex justify-end gap-2 pt-2">' +
+    '<button onclick="closeModal(\'itemModal\')" class="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm">取消</button>' +
+    '<button onclick="saveItemModal()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm">保存</button>' +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '<div id="settingsModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">' +
+    '<div class="glass-dark rounded-2xl p-6 w-full max-w-lg space-y-5 max-h-[90vh] overflow-y-auto">' +
+    '<div class="flex justify-between items-center">' +
+    '<h2 class="text-lg font-bold">设置与数据备份</h2>' +
+    '<button onclick="closeModal(\'settingsModal\')" class="text-white/60 hover:text-white">✕</button>' +
+    '</div>' +
+    '<div class="space-y-2.5 border-b border-white/10 pb-4">' +
+    '<h3 class="text-sm font-semibold text-sky-300">分组管理</h3>' +
+    '<div class="flex gap-2">' +
+    '<input id="newGroupName" type="text" placeholder="新分组名称（如：工作、AI）" class="flex-1 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<button onclick="addGroup()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-sm hover:bg-sky-500">新增分组</button>' +
+    '</div>' +
+    '<div id="groupManageList" class="space-y-1.5 pt-1"></div>' +
+    '</div>' +
+    '<div class="space-y-2.5 border-b border-white/10 pb-4">' +
+    '<h3 class="text-sm font-semibold text-blue-300">背景设置</h3>' +
+    '<input id="cfgBgUrl" type="text" placeholder="背景图片 URL 或本地上传" class="w-full px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<div class="flex items-center gap-2">' +
+    '<label class="px-3 py-1.5 rounded-lg bg-white/15 text-sm hover:bg-white/25 cursor-pointer">上传本地背景图<input type="file" accept="image/*" onchange="uploadLocalBg(event)" class="hidden"></label>' +
+    '<span class="text-xs text-white/60">建议 < 1.5MB 以免超出 KV 写入限制</span>' +
+    '</div>' +
+    '<div class="pt-1">' +
+    '<div class="flex justify-between text-xs text-white/75 mb-1"><span>遮罩透明度</span><span id="opacityValue">35%</span></div>' +
+    '<input id="cfgOpacity" type="range" min="0" max="0.9" step="0.05" value="0.35" oninput="previewOpacity(this.value)" class="w-full accent-blue-500">' +
+    '</div>' +
+    '<button onclick="saveAppearance()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-sm hover:bg-blue-500">保存外观</button>' +
+    '</div>' +
+    '<div class="space-y-2 border-b border-white/10 pb-4">' +
+    '<h3 class="text-sm font-semibold text-emerald-300">本地备份与恢复</h3>' +
+    '<div class="flex gap-2">' +
+    '<button onclick="exportLocal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-sm hover:bg-emerald-500">导出 JSON</button>' +
+    '<label class="px-3 py-1.5 rounded-lg bg-white/15 text-sm hover:bg-white/25 cursor-pointer">导入 JSON<input type="file" accept=".json" onchange="importLocal(event)" class="hidden"></label>' +
+    '</div>' +
+    '</div>' +
+    '<div class="space-y-2">' +
+    '<h3 class="text-sm font-semibold text-amber-300">WebDAV 备份与恢复</h3>' +
+    '<input id="wdUrl" type="url" placeholder="WebDAV 地址 (如 https://dav.jianguoyun.com/dav/)" class="w-full px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<div class="grid grid-cols-2 gap-2">' +
+    '<input id="wdUser" type="text" placeholder="账号" class="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<input id="wdPass" type="password" placeholder="密码/应用授权码" class="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '</div>' +
+    '<input id="wdPath" type="text" placeholder="备份文件路径 (/cf-sun-panel-backup.json)" class="w-full px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-sm">' +
+    '<div class="flex flex-wrap gap-2 pt-1">' +
+    '<button onclick="saveWebDAV()" class="px-3 py-1.5 rounded-lg bg-white/15 text-sm hover:bg-white/25">保存配置</button>' +
+    '<button onclick="webdavBackup()" class="px-3 py-1.5 rounded-lg bg-amber-600 text-sm hover:bg-amber-500">立即备份到 WebDAV</button>' +
+    '<button onclick="webdavRestore()" class="px-3 py-1.5 rounded-lg bg-purple-600 text-sm hover:bg-purple-500">从 WebDAV 恢复</button>' +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '<script>' +
+    'let appData = { title: "APP", bgUrl: "", bgOpacity: 0.35, activeGroupId: "g_app", groups: [{ id: "g_app", name: "APP", items: [] }] };' +
+    'let editingTarget = null;' +
+    'let contextTarget = null;' +
+    'function pad2(n) { return String(n).padStart(2, "0"); }' +
+    'function updateClock() {' +
+    '  const now = new Date();' +
+    '  document.getElementById("clockTime").textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());' +
+    '  const weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];' +
+    '  document.getElementById("clockDate").textContent = now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日 " + weekdays[now.getDay()];' +
+    '}' +
+    'async function init() {' +
+    '  updateClock();' +
+    '  setInterval(updateClock, 1000);' +
+    '  const res = await fetch("/api/data");' +
+    '  appData = await res.json();' +
+    '  if (!appData.groups || appData.groups.length === 0) appData.groups = [{ id: "g_app", name: "APP", items: [] }];' +
+    '  if (!appData.activeGroupId || !appData.groups.some(function(g) { return g.id === appData.activeGroupId; })) appData.activeGroupId = appData.groups[0].id;' +
+    '  render();' +
+    '  const wdRes = await fetch("/api/webdav/config");' +
+    '  const wd = await wdRes.json();' +
+    '  document.getElementById("wdUrl").value = wd.url || "";' +
+    '  document.getElementById("wdUser").value = wd.username || "";' +
+    '  document.getElementById("wdPass").value = wd.password || "";' +
+    '  document.getElementById("wdPath").value = wd.path || "/cf-sun-panel-backup.json";' +
+    '}' +
+    'function applyBackground() {' +
+    '  const bgLayer = document.getElementById("bgLayer");' +
+    '  const bgOverlay = document.getElementById("bgOverlay");' +
+    '  bgLayer.style.backgroundImage = appData.bgUrl ? "url(\\"" + appData.bgUrl + "\\")" : "none";' +
+    '  const op = Number.isFinite(Number(appData.bgOpacity)) ? Number(appData.bgOpacity) : 0.35;' +
+    '  bgOverlay.style.background = "rgba(15, 23, 42, " + op + ")";' +
+    '  document.getElementById("cfgBgUrl").value = appData.bgUrl || "";' +
+    '  document.getElementById("cfgOpacity").value = op;' +
+    '  document.getElementById("opacityValue").textContent = Math.round(op * 100) + "%";' +
+    '}' +
+    'function previewOpacity(val) {' +
+    '  const op = Number(val);' +
+    '  document.getElementById("bgOverlay").style.background = "rgba(15, 23, 42, " + op + ")";' +
+    '  document.getElementById("opacityValue").textContent = Math.round(op * 100) + "%";' +
+    '}' +
+    'function renderGroupsBar() {' +
+    '  const bar = document.getElementById("groupsBar");' +
+    '  bar.innerHTML = "";' +
+    '  appData.groups.forEach(function(g, gi) {' +
+    '    const isActive = g.id === appData.activeGroupId;' +
+    '    const wrap = document.createElement("div");' +
+    '    wrap.className = "group-tab " + (isActive ? "active glass bg-white/25 ring-1 ring-white/40" : "glass hover:bg-white/20") + " relative flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm transition cursor-pointer";' +
+    '    wrap.onclick = function() { appData.activeGroupId = g.id; renderCards(); renderGroupsBar(); saveData(false); };' +
+    '    const label = document.createElement("span");' +
+    '    label.textContent = g.name;' +
+    '    label.className = "font-medium";' +
+    '    const addBtn = document.createElement("button");' +
+    '    addBtn.type = "button";' +
+    '    addBtn.title = "向 " + g.name + " 添加网址";' +
+    '    addBtn.textContent = "+";' +
+    '    addBtn.className = "group-add-btn opacity-0 pointer-events-none ml-0.5 w-5 h-5 rounded-full bg-blue-500/80 hover:bg-blue-400 text-white
